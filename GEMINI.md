@@ -53,3 +53,10 @@ No paid APIs, paid compute, or paid services. Free tiers allowed (HF Hub, GitHub
 
 Never open, read, list, run, import, or copy anything under `C:\projects\heldback`. Held-out evaluation files live there and must stay unseen.
 
+
+## DiffSmith v2.0 Runtime Rules
+
+- **Scope**: Python-only (`>=3.10`). All new code goes strictly in `src/diffsmith/runtime/` and `tests/runtime/`.
+- **Exclusions**: Never scan `data/`, `models/`, `notebooks/`, or `results/`.
+- **Non-goals (do NOT build)**: Node/JS tracer, universal VCR replay, msgpack, online loop folding, tracemalloc, GitHub Action, or async/multithreaded tracing (refuse async/threads with a clear error).
+- **Testing**: Only run targeted `pytest tests/runtime/<file>` — never run the full ML test suite unless asked.

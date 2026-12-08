@@ -126,3 +126,49 @@ To keep the evaluation numbers trustworthy:
 ## License
 
 Distributed under the Apache 2.0 License.
+
+---
+
+## DiffSmith v2: Differential Runtime Verification
+
+> **Live Interactive Trace Demos:** [https://mahivyas001.github.io/diffsmith/demos/](https://mahivyas001.github.io/diffsmith/demos/)  
+> Explore the 3 standalone trace viewers (`DYN002` behavioral regression, `DYN004` complexity regression, `DYN001` hidden I/O) directly in your browser.
+
+DiffSmith v2 adds a Python-only (`>=3.10`) differential runtime verification layer under `src/diffsmith/runtime/` on top of the existing v1 static security and prompt-injection layers.
+
+### Architecture Overview
+
+- **Static Layer (v1)**: Regex security rules (`SEC*`), prompt-injection shield (`INJ*`), and optional experimental CodeBERT signal.
+- **Dynamic Layer (v2)**:
+  - **Worktree Isolation (`worktree.py`)**: Ephemeral `base` and `head` Git worktrees, `TESTS_MODIFIED` diff policy, and sandboxed subprocess runner (`PYTHONHASHSEED=0`, `TZ=UTC`, `LC_ALL=C`).
+  - **Two-Pass Diff-Scoped Tracer (`tracer_py.py` + `io_observer.py`)**: `sys.monitoring` (3.12+) / `sys.settrace` (3.10–3.11) scoped to changed files, with bounded primitive `locals_snapshot` capture and observation-only I/O hooks.
+  - **Trace Aligner (`aligner.py`)**: Aligns invocations by `(func, call_stack_context, invocation_idx)` and emits `DYN001_NEW_EXTERNAL_IO`, `DYN002_VALUE_DIVERGENCE`, and `DYN003_CONTROL_FLOW_SHIFT` with `INTENDED_SURFACE` vs. `COLLATERAL_DIVERGENCE` provenance.
+  - **Differential Fuzzer & Cost Regression (`fuzzer.py`)**: Hypothesis-backed entrypoint fuzzing (`derandomize=True`) and scaling `DYN004_COST_REGRESSION` detection.
+  - **Standalone HTML Viewer (`exporter.py`)**: Zero-backend `trace.html` with diff highlighting, timeline scrubber, and Base vs. Head variable table.
+
+### CLI Usage
+
+```powershell
+# Differential runtime verification with test command and HTML export
+python -m diffsmith.cli --diff patch.diff --issue issue.txt --trace --repo . --cmd "pytest -q" --export-ui trace.html --fail-on-divergence
+
+# Entrypoint differential fuzzing
+python -m diffsmith.cli --diff patch.diff --issue issue.txt --trace --fuzz-target "pkg.mod:fn" --fuzz-strategy int
+```
+
+### 8-Case Evaluation (`results/runtime_eval_v2.md`)
+
+| Metric | Value |
+|---|---|
+| Static-only catch rate (bug cases) | 1/3 |
+| Static + Dynamic catch rate (bug cases) | 3/3 |
+| Pure-refactor false-positive rate (`COLLATERAL_DIVERGENCE`) | 0/3 |
+| Formatting/no-op false-positive rate | 0/2 |
+| Tracing overhead (median) | 62.708 ms (7465.27x) |
+| Tracing overhead (p95) | 75.196 ms |
+
+### v2.0 Limitations / Non-Goals
+
+- **Python-only (`>=3.10`)**: No Node/JS tracer.
+- **Synchronous code only**: Refuses active `sys.gettrace()`, multithreading, and `asyncio` event loops (`UNSUPPORTED_CONCURRENCY`).
+- **Worktrees are not OS security sandboxes**: Ephemeral Git worktrees isolate files and env vars, not kernel namespaces or untrusted arbitrary code.

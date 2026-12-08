@@ -6,3 +6,5 @@ pandas
 rich
 tree-sitter
 accelerate
+
+hypothesis

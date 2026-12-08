@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DiffSmith v2.0 — Interactive Runtime Trace Demos</title>
+<style>
+  :root { --bg: #0b1120; --card: #111827; --border: #1f2937; --text: #e5e7eb; --muted: #9ca3af; --accent: #3b82f6; }
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 32px auto; max-width: 820px; padding: 0 16px; background: var(--bg); color: var(--text); }
+  h1 { font-size: 22px; margin-bottom: 6px; }
+  p.sub { color: var(--muted); margin-top: 0; margin-bottom: 24px; }
+  .grid { display: grid; gap: 14px; }
+  a.card { display: block; text-decoration: none; color: inherit; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; transition: border-color 0.15s; }
+  a.card:hover { border-color: var(--accent); }
+  .title { font-weight: 700; font-size: 15px; margin-bottom: 4px; color: #93c5fd; }
+  .desc { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+  <h1>DiffSmith v2.0 — Live Interactive Trace Demos</h1>
+  <p class="sub">Zero-backend differential runtime trace viewers generated from reproducible mini-repos.</p>
+  <div class="grid">
+    <a class="card" href="trace_behavioral.html">
+      <div class="title">1. Behavioral Regression (DYN002_VALUE_DIVERGENCE)</div>
+      <div class="desc">Silent boundary-condition bug (<code>price &gt;= 100.0</code> &rarr; <code>price &gt; 100.0</code>) leaking into unchanged caller <code>checkout_total</code>.</div>
+    </a>
+    <a class="card" href="trace_complexity.html">
+      <div class="title">2. Complexity Regression (DYN004_COST_REGRESSION)</div>
+      <div class="desc"><code>O(n)</code> set lookup replaced with <code>O(n&sup2;)</code> nested scan, caught via log-log scaling slope.</div>
+    </a>
+    <a class="card" href="trace_hidden_io.html">
+      <div class="title">3. Hidden External I/O (DYN001_NEW_EXTERNAL_IO)</div>
+      <div class="desc">Unexpected <code>urllib.request.urlopen</code> call introduced inside a helper, caught by observation-only I/O hooks.</div>
+    </a>
+  </div>
+</body>
+</html>

@@ -232,6 +232,13 @@ def run_audit(
     model_path: str | None = None,
     json_mode: bool = False,
     use_codebert: bool = False,
+    trace: bool = False,
+    repo_path: str | None = None,
+    test_cmd: str | None = None,
+    fuzz_target: str | None = None,
+    fuzz_strategy: str | None = None,
+    export_ui: str | None = None,
+    fail_on_divergence: bool = False,
 ) -> int:
     """
     Execute full diffsmith audit on an issue description and code patch.
@@ -353,6 +360,75 @@ def run_audit(
         "CodeBERT": codebert_status,
     }
 
+    # -- Runtime Verification (v2.0) ----------------------------------------
+    runtime_data: dict[str, Any] | None = None
+    if trace:
+        import shlex
+        from dataclasses import asdict
+
+        from diffsmith.runtime.aligner import (
+            COLLATERAL_DIVERGENCE,
+            AlignmentResult,
+            align_traces,
+        )
+        from diffsmith.runtime.exporter import export_trace_html
+        from diffsmith.runtime.schema import TraceDocument
+        from diffsmith.runtime.worktree import (
+            WorktreeContext,
+            evaluate_test_diff_policy,
+            run_sandboxed,
+        )
+
+        runtime_findings: list[dict[str, Any]] = []
+        runtime_status = "RAN"
+        base_doc = TraceDocument()
+        head_doc = TraceDocument()
+        alignment = AlignmentResult()
+
+        if repo_path:
+            policy = evaluate_test_diff_policy(diff_text, [])
+            with WorktreeContext(repo_path, base_ref="HEAD", diff_text=diff_text) as wt:
+                assert wt.base_dir is not None and wt.head_dir is not None
+                if test_cmd:
+                    cmd_parts = shlex.split(test_cmd)
+                    base_res = run_sandboxed(cmd_parts, cwd=wt.base_dir)
+                    head_res = run_sandboxed(cmd_parts, cwd=wt.head_dir)
+                    if base_res.returncode != head_res.returncode:
+                        runtime_status = "DIVERGENT"
+                alignment = align_traces(base_doc, head_doc, diff_text)
+                runtime_findings.extend(asdict(f) for f in alignment.findings)
+            if policy.modified_test_files:
+                runtime_status = f"{runtime_status} ({policy.status})"
+
+        if fuzz_target:
+            from diffsmith.runtime.fuzzer import differential_fuzz, resolve_entrypoint
+
+            fn = resolve_entrypoint(fuzz_target)
+            fuzz_res = differential_fuzz(fn, fn, strategy_name=fuzz_strategy)
+            if fuzz_res.status == "DIVERGENT":
+                runtime_status = "DIVERGENT"
+
+        if export_ui:
+            export_trace_html(
+                export_ui,
+                diff_text=diff_text,
+                base_doc=base_doc,
+                head_doc=head_doc,
+                alignment=alignment,
+            )
+
+        has_collateral = any(
+            f.get("provenance") == COLLATERAL_DIVERGENCE for f in runtime_findings
+        )
+        if fail_on_divergence and (has_collateral or runtime_status == "DIVERGENT"):
+            exit_code = max(exit_code, 1)
+
+        runtime_data = {
+            "status": runtime_status,
+            "findings": runtime_findings,
+            "export_ui": export_ui,
+        }
+
     # -- Presentation -------------------------------------------------------
     if json_mode:
         payload = {
@@ -363,6 +439,7 @@ def run_audit(
             "duplicates_collapsed": collapsed,
             "experimental": experimental_data,
             "footer": MANDATORY_FOOTER,
+            **({"runtime": runtime_data} if runtime_data is not None else {}),
         }
         sys.stdout.write(json.dumps(payload, indent=2) + "\n")
         return exit_code
@@ -425,6 +502,23 @@ def run_audit(
                 "\n".join(exp_lines),
                 title="🔬 Experimental signal (not part of the verdict)",
                 border_style="dim",
+                box=box.ROUNDED,
+            )
+        )
+
+    # Runtime Verification Panel (if --trace)
+    if runtime_data is not None:
+        rt_lines = [
+            f"• Status: [bold]{runtime_data['status']}[/bold]",
+            f"• Runtime Findings: {len(runtime_data['findings'])}",
+        ]
+        if runtime_data.get("export_ui"):
+            rt_lines.append(f"• Exported UI: {runtime_data['export_ui']}")
+        console.print(
+            Panel(
+                "\n".join(rt_lines),
+                title="🔍 Runtime Verification",
+                border_style="magenta",
                 box=box.ROUNDED,
             )
         )
@@ -494,6 +588,14 @@ def main():
         ),
     )
 
+    parser.add_argument("--trace", action="store_true", help="Enable DiffSmith v2.0 differential runtime verification.")
+    parser.add_argument("--repo", dest="repo_path", default=None, help="Path to the target Git repository.")
+    parser.add_argument("--cmd", dest="test_cmd", default=None, help="Test command to run in base and head worktrees.")
+    parser.add_argument("--fuzz-target", default=None, help="Entrypoint 'module.path:function_name' for differential fuzzing.")
+    parser.add_argument("--fuzz-strategy", default=None, help="Explicit Hypothesis strategy name for --fuzz-target.")
+    parser.add_argument("--export-ui", default=None, help="Path to export standalone trace.html viewer.")
+    parser.add_argument("--fail-on-divergence", action="store_true", help="Escalate exit code on collateral divergence.")
+
     args = parser.parse_args()
     exit_code = run_audit(
         diff_path=args.diff,
@@ -501,6 +603,13 @@ def main():
         model_path=args.model_path,
         json_mode=args.json_mode,
         use_codebert=args.use_codebert,
+        trace=args.trace,
+        repo_path=args.repo_path,
+        test_cmd=args.test_cmd,
+        fuzz_target=args.fuzz_target,
+        fuzz_strategy=args.fuzz_strategy,
+        export_ui=args.export_ui,
+        fail_on_divergence=args.fail_on_divergence,
     )
     sys.exit(exit_code)
 

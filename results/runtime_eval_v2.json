@@ -1,0 +1,11 @@
+{
+  "total_cases": 8,
+  "bug_cases": 3,
+  "static_only_catches": 1,
+  "static_plus_dynamic_catches": 3,
+  "pure_refactor_collateral_fps": 0,
+  "noop_formatting_fps": 0,
+  "tracing_overhead_median_ms": 62.708,
+  "tracing_overhead_p95_ms": 75.196,
+  "tracing_overhead_multiplier": 7465.27
+}

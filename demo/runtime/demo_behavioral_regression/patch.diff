@@ -1,0 +1,9 @@
+diff --git a/base.py b/base.py
+--- a/base.py
++++ b/base.py
+@@ -1,4 +1,4 @@
+ def apply_discount(price: float, is_vip: bool) -> float:
+-    if is_vip and price >= 100.0:
++    if is_vip and price > 100.0:
+         return price * 0.8
+     return price
